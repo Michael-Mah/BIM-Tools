@@ -17,8 +17,8 @@ public sealed class AuditInstalledSmoke : AddInPlugin
             string folder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"BIM-Tools","FederationBaselines");
             string[] before=Directory.Exists(folder)?Directory.GetFiles(folder):new string[0];
             CommandHandlerPlugin commands=NavisApplication.Plugins.FindPlugin("BIM.Tools.Commands.BIMT").LoadPlugin() as CommandHandlerPlugin;
-            if(commands==null||commands.GetType().Assembly.GetName().Version.ToString()!="1.4.4.0")throw new Exception("Installed command assembly is not 1.4.4.");
-            log.AppendLine("PASS Installed BIM Tools command assembly is 1.4.4");
+            if(commands==null||commands.GetType().Assembly.GetName().Version.ToString()!="1.5.0.0")throw new Exception("Installed command assembly is not 1.5.0.");
+            log.AppendLine("PASS Installed BIM Tools command assembly is 1.5.0");
             EventWatcherPluginRecord updates = NavisApplication.Plugins.FindPlugin("BIM.Tools.Updates.BIMT") as EventWatcherPluginRecord;
             if (updates == null || updates.LoadedPlugin == null) throw new Exception("Update watcher did not load at startup.");
             if (!commands.CanExecuteCommand("BIM_OPEN_ABOUT").IsEnabled ||
@@ -29,7 +29,7 @@ public sealed class AuditInstalledSmoke : AddInPlugin
             Application.DoEvents();
             Form about = Application.OpenForms.Cast<Form>().Single(open => open.Text == "About BIM Tools");
             if (about.Modal || !about.Enabled) throw new Exception("About blocks the host.");
-            if (!Descendants(about).OfType<Label>().Any(label => label.Text.Contains("Version 1.4.4")))
+            if (!Descendants(about).OfType<Label>().Any(label => label.Text.Contains("Version 1.5.0")))
                 throw new Exception("About does not display the installed version.");
             Button checkUpdates = Descendants(about).OfType<Button>().Single(button => button.Text == "Check for Updates");
             System.Drawing.Point checkOrigin = about.PointToClient(checkUpdates.PointToScreen(System.Drawing.Point.Empty));
@@ -47,7 +47,7 @@ public sealed class AuditInstalledSmoke : AddInPlugin
             Application.DoEvents();
             Form updateForm = Application.OpenForms.Cast<Form>().Single(open => open.Text == "BIM Tools · Updates");
             if (updateForm.Modal || !updateForm.Enabled) throw new Exception("Update settings block the host.");
-            foreach (string label in new[] { "Save / Check", "Download / Install", "Later" })
+            foreach (string label in new[] { "Check for Updates", "Download / Install", "Later" })
             {
                 Button button = Descendants(updateForm).OfType<Button>().Single(control => control.Text == label);
                 System.Drawing.Point origin = updateForm.PointToClient(button.PointToScreen(System.Drawing.Point.Empty));
@@ -69,6 +69,13 @@ public sealed class AuditInstalledSmoke : AddInPlugin
             log.AppendLine("PASS Installed audit window provides watched view management");
             if(!Descendants(form).OfType<Button>().Any(b=>b.Text=="Compare Lists…"))throw new Exception("Installed audit window has no list comparison action.");
             log.AppendLine("PASS Installed audit window provides Compare Lists");
+            if(!Descendants(form).OfType<Button>().Any(b=>b.Text=="Reload from ACC…"))throw new Exception("Installed audit window has no model recovery action.");
+            form.ClientSize=new System.Drawing.Size(760,540);
+            for(int pass=0;pass<4;pass++){form.PerformLayout();Application.DoEvents();}
+            var filters=Descendants(form).OfType<FlowLayoutPanel>().Single(panel=>panel.Name=="ModelFilters");
+            if(filters.Controls.Count!=4||filters.Controls.Cast<Control>().Any(control=>!filters.ClientRectangle.Contains(control.Bounds)))
+                throw new Exception("Installed audit filters are clipped at narrow width.");
+            log.AppendLine("PASS Installed Federation Audit includes ACC recovery and all four filters fit at 760×540");
             form.Close();
             if(NavisApplication.ActiveDocument.Models.Count!=modelCount)throw new Exception("Opening audit changed the models.");
             string[] after=Directory.Exists(folder)?Directory.GetFiles(folder):new string[0];

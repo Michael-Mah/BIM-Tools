@@ -24,6 +24,10 @@ internal static class AuditLayoutTests
             {
                 form.ClientSize=size;for(int i=0;i<3;i++){form.PerformLayout();Application.DoEvents();}
                 Console.WriteLine("VIEW "+size+" DPI="+form.DeviceDpi+" font="+form.Font.Height);
+                Label title=All(form).OfType<Label>().Single(label=>label.Text=="FEDERATION AUDIT");
+                Label model=title.Parent.Controls.OfType<Label>().Single(label=>label!=title);
+                if(title.Left!=model.Left||title.TextAlign!=ContentAlignment.MiddleLeft||model.TextAlign!=ContentAlignment.MiddleLeft||title.Height<title.Font.Height||model.Height<model.Font.Height)
+                    throw new Exception("Header alignment or clipping at "+size);
                 foreach(FlowLayoutPanel panel in All(form).OfType<FlowLayoutPanel>())
                 {
                     Console.WriteLine("FLOW "+panel.Bounds+" Client="+panel.ClientSize+" pref="+panel.PreferredSize);
@@ -100,6 +104,23 @@ internal static class AuditLayoutTests
             if(export.Enabled||All(compare).OfType<DataGridView>().Single().Rows.Count!=0)throw new Exception("Stale comparison results not cleared");
             Console.WriteLine("PASS Compare Lists UI: two lists, small window, filters, search and same-list reset");compare.Close();
         }
+        AccRecoveryResult found=new AccRecoveryResult{SavedView="OLD VIEW",Diagnosis="Same file, new published view."};
+        found.Candidates.Add(new AccRecoveryCandidate{Name="GEN-STRUCTURE.rvt",View="CURRENT VIEW",SameIdentity=true,Version=8,Reason="Published view changed"});
+        found.Candidates.Add(new AccRecoveryCandidate{Name="GEN-STRUCTURE.nwc",View="OTHER VIEW",HasTransform=true});
+        int reloads=0;
+        using(AccRecoveryForm recovery=new AccRecoveryForm(new AuditFile{Name="GEN-STRUCTURE.rvt"},delegate(AccRecoveryCandidate choice,bool remember){if(choice!=found.Candidates[0]||!remember)throw new Exception("Wrong recovery selection");reloads++;},delegate{return System.Threading.Tasks.Task.FromResult(found);}))
+        {
+            recovery.Opacity=0;recovery.ShowInTaskbar=false;recovery.Show();Application.DoEvents();
+            foreach(Size size in new[]{new Size(850,570),new Size(700,500)})
+            {
+                recovery.ClientSize=size;for(int i=0;i<4;i++){recovery.PerformLayout();Application.DoEvents();}
+                DataGridView table=All(recovery).OfType<DataGridView>().Single();if(table.Rows.Count!=2||table.Height<80)throw new Exception("Recovery candidates not usable");
+                foreach(Button button in All(recovery).OfType<Button>()){Point p=recovery.PointToClient(button.PointToScreen(Point.Empty));if(!recovery.ClientRectangle.Contains(new Rectangle(p,button.Size)))throw new Exception("Recovery action outside viewport");}
+                using(Bitmap bitmap=new Bitmap(recovery.Width,recovery.Height)){recovery.DrawToBitmap(bitmap,new Rectangle(Point.Empty,recovery.Size));bitmap.Save(Path.Combine(output,"recovery-"+size.Width+".png"));}
+            }
+            DataGridView grid=All(recovery).OfType<DataGridView>().Single();Button load=All(recovery).OfType<Button>().Single(b=>b.Text=="Reload selected model");grid.CurrentCell=grid.Rows[1].Cells[0];if(load.Enabled)throw new Exception("Unverified placement transform was allowed");grid.CurrentCell=grid.Rows[0].Cells[0];if(!load.Enabled)throw new Exception("Reload did not re-enable for a valid selection");load.PerformClick();if(reloads!=1)throw new Exception("Recovery callback did not run once");
+        }
+        Console.WriteLine("PASS Recovery UI: modeless candidates, small window, transform guard and confirmed reload intent");
         return 0;
     }
     private static System.Collections.Generic.IEnumerable<Control> All(Control root){foreach(Control child in root.Controls){yield return child;foreach(Control nested in All(child))yield return nested;}}

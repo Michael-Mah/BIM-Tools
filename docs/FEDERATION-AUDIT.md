@@ -25,6 +25,12 @@ The **Complete list** selector shows only lists associated with the open model a
 
 **Export CSV** includes all rows, their parent assemblies, source evidence, check time and coverage limitations. After models change, check again before exporting or changing a mapping.
 
+## Reload from ACC
+
+In Navisworks Manage 2026 or 2027, sign in to Autodesk and open the ACC Model Coordination view. Check its complete list, select a top-level **Missing** model and choose **Reload from ACC**. The dialog lists the current file, published 3D view and version using the existing Autodesk Coordination Issues connection. It distinguishes the same ACC file from a possible renamed or re-uploaded replacement. Older lists without a reusable ACC reference can offer filename matches if the coordination space can be identified uniquely.
+
+Review the candidate and click **Reload selected model**. Federation Audit appends it to the open Navisworks federation and checks the list again. **Remember the confirmed replacement** updates that one reference in the saved list after the reload is verified. Save the federation as appropriate to keep the loaded model. To preserve a custom coordination placement transform, use Autodesk's native Coordination append workflow instead.
+
 ## Compare saved lists
 
 Choose **Compare Lists…** in Federation Audit. Select **List A** and **List B** from the saved complete lists. The selector includes all registered models and separately saved snapshots of the same model. Capture times distinguish older inventories; this does not query the current cloud models.
@@ -47,6 +53,6 @@ On opening or refreshing an enabled view, the watcher waits for the model collec
 
 The reader inspects source-file roots and file-named embedded containers. It does not traverse every geometry element. A cancellable progress window shows the current file; cancelled or interrupted reads do not overwrite the saved list. Embedded child lists that Navisworks does not expose remain explicitly unverified.
 
-File presence does not prove that all geometry is complete or that the latest ACC version is loaded. This tool does not authenticate to ACC, inspect its entire remote package manifest or repair a broken cloud link. It does not classify hidden geometry as a missing source file.
+File presence does not prove that all geometry is complete or that the latest ACC version is loaded. **Reload from ACC** searches the current published inventory of the associated coordination space. Changes to the Navisworks federation do not edit the source ACC View. Hidden geometry is outside the file audit's scope.
 
 Version 1.3.0 has separate build targets for Navisworks Manage 2024, 2025, 2026 and 2027. Each build requires the matching host/API files; native behavior must be validated in that host.

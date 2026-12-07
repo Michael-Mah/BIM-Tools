@@ -142,7 +142,7 @@ namespace BIM.Tools.Updates
                 _update = update;
                 _status.Text = update == null ? "You have the latest published version."
                     : "Version " + update.Manifest.version + " is available. Download and install it?\r\n\r\n"
-                        + "After downloading, save your work and close Navisworks. The installer will wait until Navisworks is closed.";
+                        + "Open the installer and click Install. It will tell you if Navisworks is still running.";
                 if(update!=null)
                 {
                     if(_notice!=null&&!_notice.IsDisposed)_notice.Close();
@@ -169,8 +169,8 @@ namespace BIM.Tools.Updates
                 _status.Text = "Downloading " + update.Manifest.version + " and verifying its checksum…";
                 string installer = await Task.Run(() => UpdateClient.Download(update, token));
                 if (IsDisposed) return;
-                Process.Start(new ProcessStartInfo(installer, "/wait") { UseShellExecute = true });
-                _status.Text = "Installer opened. Save your work and close all Navisworks windows to complete the update.";
+                Process.Start(new ProcessStartInfo(installer) { UseShellExecute = true });
+                _status.Text = "Installer opened. Click Install to continue.";
             }
             catch (Exception error) { if (!IsDisposed) _status.Text = error.Message; }
             finally { if (!IsDisposed) Busy(false); }

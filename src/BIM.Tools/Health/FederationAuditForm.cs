@@ -23,7 +23,9 @@ namespace BIM.Tools.Health
         private readonly DataGridView _grid;
         private readonly ListBox _candidates;
         private readonly Label _summary, _status, _coverage, _baselineInfo, _viewInfo;
-        private readonly Button _map, _export, _assemblies, _children, _check, _save;
+        private readonly Button _map, _reload, _export, _assemblies, _children, _check, _save;
+        private AccRecoveryForm _recovery;
+        private bool _reloading;
         private readonly TableLayoutPanel _layout;
         private readonly Timer _scanTimer = new Timer { Interval = 15 };
         private IEnumerator<SharingProgress> _scan;
@@ -48,11 +50,14 @@ namespace BIM.Tools.Health
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
             foreach (float height in new[] { 72F,132F,30F }) layout.RowStyles.Add(new RowStyle(SizeType.Absolute,height));
             layout.RowStyles.Add(new RowStyle(SizeType.Percent,100)); layout.RowStyles.Add(new RowStyle(SizeType.Absolute,32)); layout.RowStyles.Add(new RowStyle(SizeType.Absolute,30));
-            Panel header = new Panel { Size=new Size(1100,88), Dock = DockStyle.Fill, BackColor = BimTheme.Brand };
+            Panel header = new Panel { Size=new Size(1100,88), Dock = DockStyle.Fill, BackColor = BimTheme.Brand, Padding=new Padding(12,8,12,8) };
+            TableLayoutPanel heading=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=2,Margin=Padding.Empty};
+            heading.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));heading.RowStyles.Add(new RowStyle(SizeType.Percent,50));heading.RowStyles.Add(new RowStyle(SizeType.Percent,50));
+            Label title=new Label{Dock=DockStyle.Fill,Margin=Padding.Empty,TextAlign=ContentAlignment.MiddleLeft,ForeColor=Color.White,Font=new Font("Segoe UI",12F),Text="FEDERATION AUDIT",AutoEllipsis=true};
+            _viewInfo=new Label{Dock=DockStyle.Fill,Margin=Padding.Empty,TextAlign=ContentAlignment.MiddleLeft,ForeColor=Color.White,Font=new Font("Segoe UI",8.5F),Text=ViewCaption(),AutoEllipsis=true};
+            heading.Controls.Add(title,0,0);heading.Controls.Add(_viewInfo,0,1);header.Controls.Add(heading);
             using (Stream stream = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("BIM.FederationAuditIcon"))
-                if (stream != null) using (Image source = Image.FromStream(stream)) header.Controls.Add(new PictureBox { Location = new Point(18,16), Size = new Size(40,40), Image = new Bitmap(source), SizeMode = PictureBoxSizeMode.Zoom });
-            header.Controls.Add(new Label { Location=new Point(72,10), AutoSize=true, ForeColor=Color.White, Font=new Font("Segoe UI",12F), Text="FEDERATION AUDIT" });
-            _viewInfo=new Label { Location=new Point(72,46), Size=new Size(990,28), Anchor=AnchorStyles.Left|AnchorStyles.Top|AnchorStyles.Right, ForeColor=Color.White, Font=new Font("Segoe UI",8.5F), Text=ViewCaption(), AutoEllipsis=true }; header.Controls.Add(_viewInfo);
+                if (stream != null) using (Image source = Image.FromStream(stream)) header.Controls.Add(new PictureBox { Dock=DockStyle.Left,Width=48,Image = new Bitmap(source), SizeMode = PictureBoxSizeMode.Zoom });
             layout.Controls.Add(header,0,0);
 
             TableLayoutPanel settings = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(16,10,16,0), ColumnCount = 1, RowCount = 2 };
@@ -81,8 +86,12 @@ namespace BIM.Tools.Health
             workspace.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,68)); workspace.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,32));
             TableLayoutPanel files = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, Margin = new Padding(0,0,12,0) };
             files.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
-            files.RowStyles.Add(new RowStyle(SizeType.Absolute,78)); files.RowStyles.Add(new RowStyle(SizeType.Percent,100));
-            FlowLayoutPanel filters = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = true };
+            files.RowStyles.Add(new RowStyle(SizeType.AutoSize)); files.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+            FlowLayoutPanel filters = new FlowLayoutPanel
+            {
+                Name = "ModelFilters", Dock = DockStyle.Fill, AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = true
+            };
             _assemblies = Action("Assemblies",105,delegate { _childView=false; Render(); }); _children = Action("Contained models",140,delegate { _childView=true; Render(); });
             _problems = new CheckBox { Text = "Problems only", AutoSize=true, Padding=new Padding(0,5,0,0), Checked = true };
             _search = new TextBox { Width = 150 }; filters.Controls.AddRange(new Control[] { _assemblies,_children,_problems,_search }); files.Controls.Add(filters,0,0);
@@ -94,13 +103,15 @@ namespace BIM.Tools.Health
             _grid.ColumnHeadersHeight=Math.Max(30,Font.Height+12);
             foreach(DataGridViewColumn column in _grid.Columns) column.SortMode=DataGridViewColumnSortMode.NotSortable;
             files.Controls.Add(_grid,0,1); workspace.Controls.Add(files,0,0);
-            TableLayoutPanel detail = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4 };
+            TableLayoutPanel detail = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 5 };
             detail.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
             detail.RowStyles.Add(new RowStyle(SizeType.Absolute,30)); detail.RowStyles.Add(new RowStyle(SizeType.Percent,60)); detail.RowStyles.Add(new RowStyle(SizeType.Percent,40)); detail.RowStyles.Add(new RowStyle(SizeType.Absolute,38));
             detail.Controls.Add(new Label { Text="MODEL DETAILS", Dock=DockStyle.Fill, ForeColor=BimTheme.Brand },0,0);
             _details = new TextBox { Dock=DockStyle.Fill, Multiline=true, ReadOnly=true, ScrollBars=ScrollBars.Vertical, BackColor=Color.White, BorderStyle=BorderStyle.FixedSingle };
             _candidates = new ListBox { Dock=DockStyle.Fill, HorizontalScrollbar=true, IntegralHeight=false };
             _map=Action("Review mapping…",230,ReviewMapping); _map.MinimumSize=Size.Empty; _map.AutoSize=false; _map.Dock=DockStyle.Fill;
+            detail.RowStyles.Add(new RowStyle(SizeType.Absolute,44));
+            _reload=Action("Reload from ACC…",200,ReloadMissing);_reload.MinimumSize=Size.Empty;_reload.AutoSize=false;_reload.Dock=DockStyle.Fill;detail.Controls.Add(_reload,0,4);
             detail.Controls.Add(_details,0,1); detail.Controls.Add(_candidates,0,2); detail.Controls.Add(_map,0,3); workspace.Controls.Add(detail,1,0); layout.Controls.Add(workspace,0,3);
             _coverage = new Label { Dock=DockStyle.Fill, Padding=new Padding(16,8,16,0), ForeColor=BimTheme.Warning, AutoEllipsis=true }; layout.Controls.Add(_coverage,0,4);
             _status = new Label { Dock=DockStyle.Fill, Padding=new Padding(16,5,16,0), BackColor=BimTheme.Secondary, AutoEllipsis=true }; layout.Controls.Add(_status,0,5); Controls.Add(layout);
@@ -109,6 +120,7 @@ namespace BIM.Tools.Health
                 if(_layoutBusy)return; _layoutBusy=true;
                 try
                 {
+                    layout.RowStyles[0].Height=Math.Max(72,2*Math.Max(title.Font.Height,_viewInfo.Font.Height)+header.Padding.Vertical+header.Margin.Vertical+8);
                     int actionHeight=FlowHeight(actions)+actions.Margin.Vertical;settings.RowStyles[0].Height=actionHeight;
                     metadata.ColumnStyles[1].Width=_auto.GetPreferredSize(Size.Empty).Width+16;
                     _grid.ColumnHeadersHeight=Font.Height+12;
@@ -116,16 +128,16 @@ namespace BIM.Tools.Health
                     int metadataHeight = Math.Max(_auto.GetPreferredSize(Size.Empty).Height + _auto.Margin.Vertical, Font.Height);
                     layout.RowStyles[1].Height = actionHeight + metadataHeight + metadata.Margin.Vertical
                         + settings.Padding.Vertical + settings.Margin.Vertical + 4;
-                    files.RowStyles[0].Height=FlowHeight(filters)+filters.Margin.Vertical;
                     detail.RowStyles[0].Height=Font.Height+6;
                     detail.RowStyles[3].Height=Math.Max(_map.GetPreferredSize(Size.Empty).Height+_map.Margin.Vertical,Font.Height+28);
+                    detail.RowStyles[4].Height=Math.Max(_reload.GetPreferredSize(Size.Empty).Height+_reload.Margin.Vertical,Font.Height+28);
                     layout.RowStyles[2].Height = Font.Height + _summary.Padding.Vertical + _summary.Margin.Vertical;
                     layout.RowStyles[4].Height = Font.Height + _coverage.Padding.Vertical + _coverage.Margin.Vertical;
                     layout.RowStyles[5].Height = Font.Height + _status.Padding.Vertical + _status.Margin.Vertical;
                 }
                 finally{_layoutBusy=false;}
             };
-            layout.Layout+=reflow;actions.Layout+=reflow;filters.Layout+=reflow;
+            layout.Layout+=reflow;actions.Layout+=reflow;
             EventHandler queueReflow=delegate
             {
                 if(!IsHandleCreated||_reflowQueued)return;_reflowQueued=true;
@@ -134,16 +146,18 @@ namespace BIM.Tools.Health
                     try
                     {
                         if(IsDisposed)return;
-                        for(int pass=0;pass<3;pass++){reflow(this,null);layout.PerformLayout();actions.PerformLayout();filters.PerformLayout();}
+                        for(int pass=0;pass<3;pass++){reflow(this,null);layout.PerformLayout();actions.PerformLayout();}
                     }
                     finally{_reflowQueued=false;}
                 });
             };
-            ClientSizeChanged+=queueReflow;actions.SizeChanged+=queueReflow;filters.SizeChanged+=queueReflow;
+            ClientSizeChanged+=queueReflow;actions.SizeChanged+=queueReflow;
+            title.FontChanged+=queueReflow;_viewInfo.FontChanged+=queueReflow;heading.SizeChanged+=queueReflow;header.SizeChanged+=queueReflow;
             _baselines.SelectedIndexChanged += delegate { if(!_ignore) SelectBaseline(); };
             _auto.CheckedChanged += delegate { if(!_ignore) Safe(ChangeAuto); };
             _problems.CheckedChanged += delegate { Render(); }; _search.TextChanged += delegate { Render(); };
-            _grid.SelectionChanged += delegate { ShowDetails(); }; _candidates.SelectedIndexChanged += delegate { UpdateMappingButton(); };
+            _grid.CurrentCellChanged += delegate { ShowDetails(); }; _candidates.SelectedIndexChanged += delegate { UpdateMappingButton(); };
+            FormClosing+=delegate(object sender,FormClosingEventArgs args){if(_reloading)args.Cancel=true;};
             _scanTimer.Tick += AdvanceRead;
             if (Document != null)
             {
@@ -175,6 +189,7 @@ namespace BIM.Tools.Health
         }
         private void Safe(System.Action action)
         {
+            if(_reloading)return;
             try { EnsureDocument(); action(); }
             catch(Exception error) { EndSaveReview(); _status.Text=error.Message; }
         }
@@ -195,6 +210,7 @@ namespace BIM.Tools.Health
         }
         private void InvalidateResults(string message)
         {
+            if(_recovery!=null&&!_recovery.IsDisposed)_recovery.Close();
             StopRead();
             EndSaveReview();
             _stale = true;
@@ -202,6 +218,7 @@ namespace BIM.Tools.Health
             _summary.Text = "Previous results need to be checked again.";
             _export.Enabled = false;
             _map.Enabled = false;
+            _reload.Enabled=false;
         }
         internal void SynchronizeContext()
         { if(_scan==null&&_saveReview==null&&Document!=null&&!Document.IsDisposed){if(!AuditNames.Same(AuditNames.DocumentKey(Document.FileName),_contextKey))Changed(null,EventArgs.Empty);else Reload(null);} }
@@ -212,6 +229,7 @@ namespace BIM.Tools.Health
             _afterScan = afterScan;
             AuditWatcher.Suspended = true;
             _check.Text = "CANCEL CHECK";
+            _reload.Enabled=_map.Enabled=false;
             _save.Enabled = _auto.Enabled = _baselines.Enabled = false;
             _status.Text = "Reading the current model list…";
             _scanTimer.Start();
@@ -362,7 +380,55 @@ namespace BIM.Tools.Health
             UpdateMappingButton();
         }
         private static string SourceLocation(AuditFile file) { return string.IsNullOrEmpty(file.Source)?"Source location unavailable":file.Source; }
-        private void UpdateMappingButton() { _map.Enabled=!_stale&&_baseline!=null&&Selected()!=null&&Selected().Expected!=null&&_candidates.SelectedItem is AuditCandidate; }
+        private void UpdateMappingButton()
+        {
+            _map.Enabled=!_reloading&&!_stale&&_baseline!=null&&Selected()!=null&&Selected().Expected!=null&&_candidates.SelectedItem is AuditCandidate;
+            AuditRow row=Selected();_reload.Enabled=!_reloading&&_scan==null&&!_stale&&_baseline!=null&&row!=null&&row.Expected!=null&&row.Expected.Assembly&&row.Status==AuditStatus.Missing;
+        }
+        private void ReloadMissing()
+        {
+            AuditRow row=Selected();if(!_reload.Enabled||row==null)return;
+            string contextSource=null;
+            if(!AccRecovery.IsSource(row.Expected.Source))
+            {
+                var scopes=_snapshot.Files.Concat(_baseline.Snapshot.Files).Where(f=>f.Assembly&&AccRecovery.IsSource(f.Source)).GroupBy(f=>AccRecovery.ScopeKey(f.Source)).ToList();
+                if(scopes.Count!=1)throw new InvalidOperationException("This older entry has no ACC identity, and its coordination space cannot be identified uniquely. Open the original ACC Coordination view and check again.");
+                contextSource=scopes[0].First().Source;
+            }
+            if(_recovery!=null&&!_recovery.IsDisposed)_recovery.Close();
+            string baselineId=_baseline.Id,savedUtc=_baseline.SavedUtc,expectedId=row.Expected.Id,context=_contextKey;
+            _recovery=new AccRecoveryForm(row.Expected,delegate(AccRecoveryCandidate candidate,bool remember){Safe(delegate{ReloadCandidate(candidate,remember,baselineId,savedUtc,expectedId,context);});},null,contextSource);
+            _recovery.Show(this);
+        }
+        private void ReloadCandidate(AccRecoveryCandidate candidate,bool remember,string baselineId,string savedUtc,string expectedId,string context)
+        {
+            if(_stale||_scan!=null||_baseline==null||_baseline.Id!=baselineId||_baseline.SavedUtc!=savedUtc||!AuditNames.Same(context,AuditNames.DocumentKey(Document.FileName)))
+                throw new InvalidOperationException("The model or saved list changed. Check again before reloading.");
+            if(candidate.HasTransform||!AccRecovery.IsSource(candidate.Source))throw new InvalidOperationException("This ACC model cannot be reloaded through this workflow.");
+            if(_snapshot.Files.Any(f=>f.Assembly&&AccRecovery.SameSource(f.Source,candidate.Source)))throw new InvalidOperationException("This ACC model is already loaded.");
+            _reloading=true;AuditWatcher.Suspended=true;_save.Enabled=_check.Enabled=_baselines.Enabled=_auto.Enabled=false;UpdateMappingButton();Cursor=Cursors.WaitCursor;
+            _status.Text="Reloading "+candidate.Name+" · "+candidate.View+" from ACC…";
+            BeginInvoke((System.Action)delegate
+            {
+                bool loaded=false;
+                try{EnsureDocument();if(!AuditNames.Same(context,AuditNames.DocumentKey(Document.FileName)))throw new InvalidOperationException("The active model changed.");loaded=Document.TryAppendFile(candidate.Source);if(!loaded)_status.Text="ACC could not load this published view. Check again before retrying; the saved list was retained.";}
+                catch(Exception){_status.Text="ACC reload could not finish. Check the model list and connection before retrying.";}
+                finally{_reloading=false;AuditWatcher.Suspended=false;Cursor=Cursors.Default;_save.Enabled=_check.Enabled=_baselines.Enabled=true;_auto.Enabled=_baseline!=null;}
+                if(!loaded){InvalidateResults(_status.Text);return;}
+                ReadCurrent(delegate
+                {
+                    var matches=_snapshot.Files.Where(f=>f.Assembly&&AccRecovery.SameSource(f.Source,candidate.Source)).ToList();
+                    if(matches.Count!=1){_status.Text="ACC appended content, but its file reference is not uniquely confirmed. Review the current model list; the saved list was retained.";return;}
+                    if(remember)
+                    {
+                        AuditBaseline disk=_store.Load(new List<string>()).FirstOrDefault(b=>b.Id==baselineId);
+                        if(disk==null||disk.SavedUtc!=savedUtc){_status.Text="Model reloaded, but the complete list changed in another window. Check again before updating its reference.";return;}
+                        AuditBaseline updated=AuditComparison.Map(_baseline,_snapshot,expectedId,matches[0].Id);_store.Save(updated);Reload(updated.Id);
+                    }
+                    _status.Text="Reloaded "+candidate.Name+" · "+candidate.View+". "+(remember?"Confirmed saved reference updated; other expected files retained.":"Saved complete list retained. Save the federation to keep the loaded model.");AuditWatcher.Queue();
+                });
+            });
+        }
         private void SaveComplete()
         {
             if (!AuditNames.Same(AuditNames.DocumentKey(Document.FileName), _contextKey))

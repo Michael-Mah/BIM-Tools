@@ -8,7 +8,7 @@ Download the installer from [latest Releases](https://github.com/Michael-Mah/BIM
 
 Install the latest version once on each computer to enable automatic public update checks. Startup checks run in the background and notify you when a newer stable GitHub Release includes your Navisworks year. GitHub sign-in and tokens are optional. Open **BIM Tools → About** to see the installed version, then choose **Check for Updates** to check manually or change startup checks. An optional token can increase GitHub API limits and is encrypted locally for the current Windows user.
 
-Choose **Download / Install** to download and verify the installer against the release's SHA-256 manifest. The installer waits for you to save your work and close all Navisworks windows, then installs the update. Restart Navisworks afterward. Offline and access errors can be retried through **About → Check for Updates**.
+Choose **Download / Install** to download and verify the installer against the release's SHA-256 manifest. Click **Install** in Setup. If Navisworks is running, save your work, exit all Navisworks windows and click **Install** again. Confirming the success message closes Setup. Reopen Navisworks afterward. Offline and access errors can be retried through **About → Check for Updates**.
 
 For every distributable update, increase the assembly, bundle and installer versions, run `Build-Release.ps1`, and publish the generated installer and `update.json` together in a stable GitHub Release. Committing to main alone does not publish an installable update. The update manifest lists only years actually compiled in that build.
 
@@ -37,6 +37,8 @@ All OBJ, IFC4, NWC and NWD output is permanently clipped, including rotated boxe
 See [Clash Setup](docs/CLASH-SETUP.md) for model discovery, saved selections, restoring a missing native test and confirming renamed-model replacements.
 
 ## Federation health
+
+Version 1.5.0 adds **Reload from ACC** for missing top-level models. It finds current published views in the original coordination space and appends the file and view you confirm. The audit runs again after loading. The new binaries and online update are for Navisworks Manage 2026 and 2027. The combined installer retains the 1.4.2 components for 2024 and 2025.
 
 Version 1.3.0 adds **Compare Lists…** for read-only comparisons of two saved model inventories, with membership filters, source-change and rename review, and CSV export. It also matches **Complete list** to the open model filename and offers only that model's associated lists. **Watched views…** remains under **Health → Federation Audit**, ahead of the Coordination tools. Register any view by saving its confirmed complete source-file list, then enable or disable automatic checks per view. ACC views are matched by account, project and view identifiers; switching views selects their own expectations. Checks identify missing assemblies/children, changed sources, ambiguous or renamed matches, new files and limited embedded-file coverage, while retaining the saved baseline. See [Federation Audit](docs/FEDERATION-AUDIT.md).
 

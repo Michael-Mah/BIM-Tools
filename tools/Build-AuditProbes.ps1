@@ -12,6 +12,7 @@ foreach($year in $Versions){
  $arguments+=@(Get-ChildItem (Join-Path $repo 'src/BIM.Tools') -Recurse -Filter '*.cs' | Where-Object{$_.FullName -notmatch '\\(Plugin|obj|bin)\\'} | ForEach-Object FullName)
  $arguments+=@(Get-ChildItem (Join-Path $repo 'Shared') -Recurse -Filter '*.cs' | Where-Object{$_.FullName -notmatch '\\Tools\\'} | ForEach-Object FullName)
  $arguments+=(Join-Path $PSScriptRoot 'AuditWorkflowProbe.cs')
+ $arguments+=(Join-Path $PSScriptRoot 'RecoveryWorkflowProbe.cs')
  $arguments+=("/resource:"+(Join-Path $repo 'src/BIM.Tools/Ribbon/Images/BimFederationAudit64.png')+",BIM.FederationAuditIcon")
  & $compiler @arguments
  if($LASTEXITCODE -ne 0){throw "Audit native probe build failed for $year"}

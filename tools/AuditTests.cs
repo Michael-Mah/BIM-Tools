@@ -129,6 +129,17 @@ internal static class AuditTests
             Check(System.IO.File.ReadAllText(report).Contains("Captured UTC A")&&System.IO.File.ReadAllLines(report).Length==diff.Count+1,"Comparison CSV contains every result and both snapshot capture times");
             Check(AuditComparison.Csv("=FORMULA").StartsWith("\"'="),"Comparison CSV protects spreadsheet formula prefixes");
             Check(AuditListComparison.Compare(left,left).All(r=>r.Presence=="Both"),"Comparing identical recorded inventories is stable");
+            string modelUrl=cloud+"/modelset/"+Guid.NewGuid().ToString("D")+"/lineage/urn:adsk.wipprod:dm.lineage:old/viewable/OLD_VIEW/Example.rvt%20-%20OLD_VIEW.svf";
+            Check(AccRecovery.IsSource(modelUrl)&&!AccRecovery.IsSource("https://cdn.example/Example.svf")&&!AccRecovery.IsSource("nwacc://other/lineage/x/viewable/y"),"Recovery only accepts structured ACC model references");
+            string rebuilt=AccRecovery.BuildSource(modelUrl,"urn:adsk.wipprod:dm.lineage:new","NEW / VIEW","Example.rvt - NEW VIEW");
+            Check(rebuilt.Contains(account)&&rebuilt.Contains(project)&&Uri.UnescapeDataString(rebuilt).Contains("NEW / VIEW")&&!rebuilt.Contains("OLD_VIEW"),"Recovery updates file/view identity while preserving project scope");
+            Reject(delegate{AccRecovery.BuildSource("https://untrusted.example/file","a","b","c");},"Recovery cannot redirect a recorded link to another service");
+            Check(AccRecovery.Reason(true,"OLD","NEW").Contains("published 3D view differs")&&AccRecovery.Reason(false,"OLD","NEW").Contains("Different ACC file identity"),"Recovery distinguishes changed published view from replacement file");
+            double[] identity=Enumerable.Range(0,16).Select(i=>i%5==0?1D:0D).ToArray();
+            Check(!AccRecovery.HasPlacementTransform(null)&&!AccRecovery.HasPlacementTransform(identity),"Recovery permits untransformed models and identity matrices");
+            identity[12]=100;Check(AccRecovery.HasPlacementTransform(identity)&&AccRecovery.HasPlacementTransform(new[]{double.NaN}),"Recovery does not silently ignore coordination placement transforms");
+            Check(AccRecovery.SameSource(modelUrl,modelUrl.Replace("urn:adsk.wipprod:dm.lineage:old","urn%3Aadsk.wipprod%3Adm.lineage%3Aold").Replace("Example.rvt%20-%20OLD_VIEW.svf","renamed-cache.svf")),"Recovery matches canonical ACC identity across escaped URNs and cosmetic cache filenames");
+            Check(!AccRecovery.SameSource(modelUrl,modelUrl.Replace("OLD_VIEW","NEW_VIEW"))&&!AccRecovery.SameSource(modelUrl,modelUrl.Replace(project,Guid.NewGuid().ToString("D"))),"Recovery never collapses a different published view or project");
             Console.WriteLine("PASS "+checks+" federation audit checks");return 0;
         }
         catch(Exception error){Console.Error.WriteLine(error);return 1;}

@@ -11,15 +11,15 @@ using System.Xml;
 [assembly: AssemblyDescription("Installer for version-specific BIM Tools Navisworks Manage add-ins")]
 [assembly: AssemblyCompany("BIM Tools")]
 [assembly: AssemblyProduct("BIM Tools")]
-[assembly: AssemblyVersion("1.4.4.0")]
-[assembly: AssemblyFileVersion("1.4.4.0")]
+[assembly: AssemblyVersion("1.5.0.0")]
+[assembly: AssemblyFileVersion("1.5.0.0")]
 
 namespace BimTools.Setup
 {
     internal static class Program
     {
         [STAThread]
-        private static void Main(string[] args)
+        private static void Main()
         {
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
@@ -29,7 +29,7 @@ namespace BimTools.Setup
                 try { acquired = single.WaitOne(0); }
                 catch (System.Threading.AbandonedMutexException) { acquired = true; }
                 if (!acquired) return;
-                try { Application.Run(new SetupForm(Array.IndexOf(args, "/wait") >= 0)); }
+                try { Application.Run(new SetupForm()); }
                 finally { single.ReleaseMutex(); }
             }
         }
@@ -37,18 +37,16 @@ namespace BimTools.Setup
 
     internal sealed class SetupForm : Form
     {
-        private const string SetupVersion = "1.4.4";
+        private const string SetupVersion = "1.5.0";
         private const string ResourceName = "BIM.Tools.Bundle.zip";
         private readonly Button _installButton;
         private readonly Button _closeButton;
         private readonly Label _status;
         private readonly string _supportedVersions;
-        private readonly bool _waitForNavisworks;
-        private Timer _waitTimer;
+        private bool _installing;
 
-        public SetupForm(bool waitForNavisworks = false)
+        public SetupForm()
         {
-            _waitForNavisworks = waitForNavisworks;
             SuspendLayout();
             _supportedVersions = string.Join(" / ", GetSupportedVersions());
             Text = "BIM Tools Setup";
@@ -162,6 +160,7 @@ namespace BimTools.Setup
             Controls.Add(details);
             Controls.Add(heading);
             Controls.Add(header);
+            AcceptButton = _installButton;
             ResumeLayout(true);
         }
 
@@ -169,36 +168,30 @@ namespace BimTools.Setup
         {
             base.OnShown(e);
             BIM.Tools.UI.BimWindowLayout.FitToWorkingArea(this);
-            if (_waitForNavisworks)
-            {
-                _installButton.Enabled = false;
-                _status.Text = "请保存工作并关闭 Navisworks，随后自动安装。";
-                _status.AutoEllipsis = true;
-                _waitTimer = new Timer { Interval = 1000 };
-                _waitTimer.Tick += delegate
-                {
-                    if (Process.GetProcessesByName("Roamer").Length != 0) return;
-                    _waitTimer.Stop();
-                    InstallClicked(this, EventArgs.Empty);
-                };
-                FormClosed += delegate { _waitTimer.Dispose(); };
-                _waitTimer.Start();
-            }
+        }
+
+        protected override void OnFormClosing(FormClosingEventArgs e)
+        {
+            if (_installing) e.Cancel = true;
+            base.OnFormClosing(e);
         }
 
         private void InstallClicked(object sender, EventArgs e)
         {
+            if (_installing) return;
             if (Process.GetProcessesByName("Roamer").Length > 0)
             {
                 MessageBox.Show(
                     this,
-                    "请先保存工作并关闭 Navisworks Manage，然后再点击安装。",
+                    "请保存工作并退出所有 Navisworks 窗口。退出后回到这里，再点击「安装」。",
                     "Navisworks 正在运行",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Warning);
                 return;
             }
 
+            _installing = true;
+            bool installed = false;
             _installButton.Enabled = false;
             _closeButton.Enabled = false;
             _status.Text = "正在安装...";
@@ -209,6 +202,7 @@ namespace BimTools.Setup
             try
             {
                 InstallBundle(GetInstallFolder());
+                installed = true;
                 _status.Text = "安装完成 · Version " + SetupVersion;
                 _status.ForeColor = Color.FromArgb(22, 105, 78);
                 MessageBox.Show(
@@ -233,10 +227,12 @@ namespace BimTools.Setup
             }
             finally
             {
+                _installing = false;
                 Cursor = Cursors.Default;
                 _installButton.Enabled = true;
                 _closeButton.Enabled = true;
             }
+            if (installed) Close();
         }
 
         private static void InstallBundle(string installFolder)
